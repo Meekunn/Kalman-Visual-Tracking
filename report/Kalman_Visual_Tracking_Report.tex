@@ -95,6 +95,7 @@ MOT17-09-FRCNN is a training sequence of the MOTChallenge benchmark \cite{motcha
 
 \section{Tracking methodology}
 \subsection{State-space model and Kalman filtering}
+The Kalman filter recursively estimates the state of a dynamic system by combining model-based predictions with noisy measurements \cite{kalman,welch}.
 For each pedestrian, the state is $\mathbf{x}_k=[x_k,y_k,v_{x,k},v_{y,k}]^T$, where $(x,y)$ is the bounding-box centre in pixels and $(v_x,v_y)$ is image-plane velocity in pixels per second. A detection with top-left coordinate $(l,t)$, width $w$ and height $h$ gives the measurement $\mathbf{z}_k=[l+w/2,t+h/2]^T$. Under the constant-velocity model,
 \[
 \mathbf{x}_k=F\mathbf{x}_{k-1}+\mathbf{w}_k,\qquad
@@ -119,7 +120,8 @@ P_k&=(I-K_kH)P_k^-(I-K_kH)^T+K_kRK_k^T.
 The last equation is the Joseph covariance update. When a measurement is unavailable or rejected, the predicted state and covariance become the posterior. Since both the transition and observation models are linear, an EKF or UKF is not necessary here.
 
 \subsection{Gating and data association}
-For predicted track $i$ and detection $j$, the squared Mahalanobis distance measures the innovation relative to predicted uncertainty:
+For predicted track $i$ and detection $j$, the squared Mahalanobis distance measures the innovation relative to its predicted uncertainty, providing a statistical basis for measurement gating and data association \cite{barshalom}:
+
 \[
 d_{ij}^{2}=(\mathbf{z}_j-H\hat{\mathbf{x}}_i^-)^T S_i^{-1}(\mathbf{z}_j-H\hat{\mathbf{x}}_i^-).
 \]
@@ -321,8 +323,14 @@ The notebooks, instructions and selected outputs are available at the following 
 \begin{thebibliography}{9}
 \bibitem{kalman} R. E. Kalman. A new approach to linear filtering and prediction problems. \emph{Journal of Basic Engineering}, 82(1):35--45, 1960. \href{https://doi.org/10.1115/1.3662552}{DOI: 10.1115/1.3662552}.
 \bibitem{sort} A. Bewley, Z. Ge, L. Ott, F. Ramos, and B. Upcroft. Simple online and realtime tracking. \emph{IEEE International Conference on Image Processing (ICIP)}, 2016. \href{https://arxiv.org/abs/1602.00763}{arXiv:1602.00763}.
-\bibitem{motchallenge} P. Dendorfer et al. MOTChallenge: A benchmark for single-camera multiple target tracking. \emph{International Journal of Computer Vision}, 129:845--881, 2021. \href{https://doi.org/10.1007/s11263-020-01393-0}{DOI: 10.1007/s11263-020-01393-0}.
-\bibitem{clear} K. Bernardin and R. Stiefelhagen. Evaluating multiple object tracking performance: The CLEAR MOT metrics. \emph{EURASIP Journal on Image and Video Processing}, 2008. \href{https://doi.org/10.1155/2008/246309}{DOI: 10.1155/2008/246309}.
+\bibitem{motchallenge} P. Dendorfer et al. MOTChallenge: A benchmark for single-camera multiple target tracking. \emph{International Journal of Computer Vision}, 129:845--881, 2021. \href{https://doi.org/10.48550/arXiv.2010.07548}{arXiv.2010.0754}.
+\bibitem{welch}
+G. Welch and G. Bishop.
+\emph{An Introduction to the Kalman Filter}. Technical Report TR 95-041, Department of Computer Science, University of North Carolina at Chapel Hill, 
+updated February 2001.
+\bibitem{barshalom} Y. Bar-Shalom, X. R. Li, and T. Kirubarajan.\emph{Estimation with Applications to Tracking and Navigation: Theory, Algorithms and Software}.
+John Wiley \& Sons, 2001. ISBN: 978-0-471-41655-5.
+\bibitem{clear} K. Bernardin and R. Stiefelhagen. Evaluating multiple object tracking performance: The CLEAR MOT metrics. \emph{EURASIP Journal on Image and Video Processing}, 2008. \href{https://scispace.com/pdf/evaluating-multiple-object-tracking-performance-the-clear-tm8230vs80.pdf}{DOI: 10.1155/2008/246309}.
 \bibitem{ristani} E. Ristani, F. Solera, R. S. Zou, R. Cucchiara, and C. Tomasi. Performance measures and a data set for multi-target, multi-camera tracking. \emph{ECCV Workshops}, 2016. \href{https://arxiv.org/abs/1609.01775}{arXiv:1609.01775}.
 \bibitem{deepsort} N. Wojke, A. Bewley, and D. Paulus. Simple online and realtime tracking with a deep association metric. \emph{IEEE International Conference on Image Processing (ICIP)}, 2017. \href{https://doi.org/10.1109/ICIP.2017.8296962}{DOI: 10.1109/ICIP.2017.8296962}.
 \end{thebibliography}
