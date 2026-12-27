@@ -1,0 +1,329 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=22mm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx,xcolor,hyperref}
+\usepackage{microtype}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\textfloatsep}{10pt}
+\setlength{\intextsep}{8pt}
+\renewcommand{\arraystretch}{1.08}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\fig}[2]{\IfFileExists{#1}{\includegraphics[width=#2]{#1}}{\fbox{\parbox{0.8\linewidth}{Figure file: \texttt{\detokenize{#1}}}}}}
+\newcommand{\RepositoryURL}{https://github.com/Meekunn/Kalman-Visual-Tracking}
+\hypersetup{
+  pdftitle={Kalman Filter-Based Visual Pedestrian Tracking Under Sparse Observations},
+  pdfauthor={Adedamola Ayomikun Orofin}
+}
+\begin{document}
+\begin{titlepage}
+\hypersetup{pageanchor=false}
+\centering
+\thispagestyle{empty}
+\vspace*{13mm}
+\IfFileExists{figures/pazmany-logo.png}{%
+  \includegraphics[width=105mm,trim=0 190bp 0 190bp,clip]{figures/pazmany-logo.png}%
+}{\fbox{\texttt{figures/pazmany-logo.png}}}\par
+\vspace{9mm}
+{\Large\bfseries P\'azm\'any P\'eter Catholic University \par}
+\vspace{2mm}
+{\large Faculty of Information Technology and Bionics\par}
+\vspace{4mm}
+{\large Erasmus Mundus Joint Master's in Image Processing and Computer Vision (IPCVai)\par}
+\vfill
+{\large\bfseries Multimodal Sensor Fusion Project Report\par}
+\vspace{5mm}
+\rule{0.78\textwidth}{0.5pt}\par
+\vspace{6mm}
+{\LARGE\bfseries Kalman Filter-Based Visual Pedestrian Tracking Under Sparse Observations\par}
+\vspace{6mm}
+\rule{0.78\textwidth}{0.5pt}\par
+\vspace{5mm}
+\vfill
+{\Large\bfseries Adedamola Ayomikun Orofin\par}
+\vfill
+{\large December 2026\par}
+\vspace*{8mm}
+\end{titlepage}
+\hypersetup{pageanchor=true}
+\setcounter{page}{1}
+\begin{abstract}
+This project studies how reducing the frequency of visual observations affects pedestrian tracking using a constant-velocity Kalman filter. Using public Faster R-CNN detections from MOT17-09-FRCNN, a single-object tracker is first evaluated on simulated noisy measurements and then on real detections. Failure analysis motivates changes to the initial velocity uncertainty and process noise, which are subsequently transferred to a multi-object tracker using Mahalanobis gating and Hungarian assignment. In the controlled experiment, position RMSE decreases from 14.02 to 9.59 pixels. The selected covariance configuration reduces mean single-pedestrian RMSE from 452.84 to 80.51 pixels at 30 FPS. In multi-object tracking, the same configuration increases MOTA from 8.51\% to 39.12\% at 30 FPS and achieves 45.99\% at 10 FPS. Severe observation sparsity at 3 FPS remains challenging. The results show the importance of uncertainty modelling and data association, while highlighting limits of motion-only tracking.
+\end{abstract}
+
+\section{Introduction}
+Visual detectors provide noisy, intermittent position measurements and do not by themselves maintain identities across frames. Occlusion, abrupt motion and low-frequency detections further complicate tracking. A Kalman filter \cite{kalman} combines a motion-model prediction with new observations according to their uncertainties; this is temporal information fusion from a single visual modality, rather than fusion of independent physical sensors.
+
+Inspired by SORT \cite{sort}, which combines motion 
+estimation and data association, this project investigates 
+six research questions across two experimental phases.
+
+\subsection*{Single-object tracking}
+
+\begin{enumerate}
+    \item Can Kalman filter prediction and correction 
+    reduce position estimation error?
+
+    \item How do pedestrian visibility, measurement 
+    gating and data association affect tracking performance?
+
+    \item How does reducing the observation frequency 
+    through frame skipping affect tracking robustness?
+
+    \item Can covariance tuning improve tracking performance 
+    under the same observation conditions?
+\end{enumerate}
+
+\subsection*{Multi-object tracking}
+
+\begin{enumerate}
+    \setcounter{enumi}{4}
+
+    \item Do the covariance improvements identified during 
+    single-object tracking also improve multi-object 
+    tracking performance?
+
+    \item How robust is multi-object tracking under 
+    reduced observation frequencies?
+\end{enumerate}
+The emphasis is on understanding estimation and association behaviour, not on training a new detector or developing a state-of-the-art tracker.
+
+
+\section{Dataset and experimental design}
+MOT17-09-FRCNN is a training sequence of the MOTChallenge benchmark \cite{motchallenge}. It contains 525 frames at 30 FPS (1920 $\times$ 1080 pixels), with 26 valid annotated pedestrian identities. The tracker uses the provided Faster R-CNN bounding boxes; no detector is trained or fine-tuned. Annotations with class 1 and mark 1 are retained for analysis and evaluation. Two pedestrians are selected for single-object tracking: ID 1, with extended occlusion, and ID 12, which is mostly visible. Multi-object experiments process the full sequence. All experiments use Python, NumPy, SciPy and Google Colab.
+\clearpage
+
+\section{Tracking methodology}
+\subsection{State-space model and Kalman filtering}
+For each pedestrian, the state is $\mathbf{x}_k=[x_k,y_k,v_{x,k},v_{y,k}]^T$, where $(x,y)$ is the bounding-box centre in pixels and $(v_x,v_y)$ is image-plane velocity in pixels per second. A detection with top-left coordinate $(l,t)$, width $w$ and height $h$ gives the measurement $\mathbf{z}_k=[l+w/2,t+h/2]^T$. Under the constant-velocity model,
+\[
+\mathbf{x}_k=F\mathbf{x}_{k-1}+\mathbf{w}_k,\qquad
+\mathbf{z}_k=H\mathbf{x}_k+\mathbf{v}_k,
+\]
+\[
+F=\begin{bmatrix}1&0&\Delta t&0\\0&1&0&\Delta t\\0&0&1&0\\0&0&0&1\end{bmatrix},\quad
+H=\begin{bmatrix}1&0&0&0\\0&1&0&0\end{bmatrix},\quad
+G=\begin{bmatrix}\Delta t^2/2&0\\0&\Delta t^2/2\\\Delta t&0\\0&\Delta t\end{bmatrix},
+\]
+where $\Delta t=1/30$ s. Process and measurement noise are modelled as zero-mean with covariances $Q=\sigma_a^2 GG^T$ and $R=\sigma_z^2 I_2$. The initial velocity estimate is zero, with initial covariance
+\[
+P_0=\operatorname{diag}(\sigma_z^2,\sigma_z^2,\sigma_{v0}^2,\sigma_{v0}^2).
+\]
+The prediction and correction steps are
+\begin{align*}
+\hat{\mathbf{x}}_k^-&=F\hat{\mathbf{x}}_{k-1},&P_k^-&=FP_{k-1}F^T+Q,\\
+\boldsymbol{\nu}_k&=\mathbf{z}_k-H\hat{\mathbf{x}}_k^-,&S_k&=HP_k^-H^T+R,\\
+K_k&=P_k^-H^TS_k^{-1},&\hat{\mathbf{x}}_k&=\hat{\mathbf{x}}_k^-+K_k\boldsymbol{\nu}_k,\\
+P_k&=(I-K_kH)P_k^-(I-K_kH)^T+K_kRK_k^T.
+\end{align*}
+The last equation is the Joseph covariance update. When a measurement is unavailable or rejected, the predicted state and covariance become the posterior. Since both the transition and observation models are linear, an EKF or UKF is not necessary here.
+
+\subsection{Gating and data association}
+For predicted track $i$ and detection $j$, the squared Mahalanobis distance measures the innovation relative to predicted uncertainty:
+\[
+d_{ij}^{2}=(\mathbf{z}_j-H\hat{\mathbf{x}}_i^-)^T S_i^{-1}(\mathbf{z}_j-H\hat{\mathbf{x}}_i^-).
+\]
+A candidate is valid if $d_{ij}^2\leq 5.991$, the 95th percentile of $\chi^2_2$. In single-object tracking, the valid candidate with minimum distance is selected. In multi-object tracking, all pairwise distances form a cost matrix; invalid pairs are assigned a large penalty and the Hungarian algorithm solves a global one-to-one assignment. Invalid assignments are then discarded. This prevents two tracks from using the same measurement, although it cannot guarantee that the chosen identity is correct.
+
+Each multi-object track stores its own state and covariance. Unmatched detections start new tracks; unmatched tracks continue predicting. Width and height are copied from the latest associated detection, not estimated by the filter. Tracks expire when more than 30 original frames have passed since their last measurement. All active tracks are output, including prediction-only tracks.
+\clearpage
+
+\subsection{Reduced observation frequency and evaluation}
+For skip factor $s\in\{1,2,3,5,10\}$, only frames satisfying $(k-k_0)\bmod s=0$ provide detections. Predictions are still produced on every original frame, so the state transition and evaluation remain at 30 Hz. The effective observation frequency is $30/s$ FPS. The schedule is anchored at the initial frame ($k_0$) of each single-object track or frame 1 in the multi-object tracker.
+
+Single-object tracking is evaluated using the Euclidean position RMSE over all tracked frames, including skipped and occluded frames:
+\[
+\mathrm{RMSE}=\sqrt{\frac{1}{N}\sum_{k=1}^N\left\|\hat{\mathbf{p}}_k-\mathbf{p}^{\mathrm{GT}}_k\right\|_2^2}.
+\]
+Visible-frame RMSE ($\mathrm{visibility}>0$) and the percentage of errors within 30 pixels provide supplementary diagnostics. Ground truth identifies the initial detection through bounding-box IoU; subsequent association uses predictions and detections only. In multi-object tracking, all active tracks are matched against valid annotations using IoU $\geq 0.5$. Metrics are calculated with \texttt{motmetrics}, including all valid annotations regardless of visibility. This simplified evaluation does not reproduce the official MOTChallenge preprocessing protocol.
+
+\section{Single-object tracking experiments}
+\subsection{Controlled noise experiment}
+Independent Gaussian noise with standard deviation 10 px per coordinate (seed 42) was added to the 490 annotated positions of ID 1. Measurements are available at every frame and association is known. The filter uses $\sigma_{v0}=100$ px/s and $\sigma_a=50$ px/s$^2$. Noisy measurement RMSE is 14.02 px, whereas filtered RMSE is 9.59 px, corresponding to a 31.60\% reduction. This confirms the benefit of temporal estimation when measurements correspond to the correct object.
+
+\subsection{Real detections: baseline and failure analysis}
+The baseline real tracker uses $\sigma_z=10$ px, $\sigma_{v0}=100$ px/s and $\sigma_a=100$ px/s$^2$. ID 1 is tracked from frames 1--490 and is completely invisible in 283 frames (57.76\%). ID 12 is initialized at frame 220, with an initial IoU of 0.958, and tracked until frame 469; 236 of these 250 frames have positive visibility.
+
+\begin{table}[h]
+\centering\small
+\caption{Baseline real-detection tracking at full observation rate.}
+\begin{tabular}{lrrrr}
+\toprule
+Target & Frames & Corrections & All-frame RMSE & Visible RMSE\\
+ & & & (px) & (px)\\
+\midrule
+ID 1 & 490 & 218 & 443.14 & 198.37\\
+ID 12 & 250 & 64 & 462.54 & 427.60\\
+\bottomrule
+\end{tabular}
+\end{table}
+During ID 1's occlusion, the tracker associates a different pedestrian, causing identity drift. For ID 12, the detector frequently supplies a good target measurement but the motion prediction lags behind. For example, at frame 227, the best detection has IoU 0.96 with the target but is 33.57 px from the predicted centre and fails the gate. Among 171 visible prediction-only frames, 158 have an available detection with IoU at least 0.5. This demonstrates that missing corrections are not solely attributable to missed detections: the uncertainty and association models also matter.
+\clearpage
+
+\subsection{Covariance sensitivity and shared configuration}
+Three experiments vary initial velocity uncertainty (A), process noise (B), and both (C). The measurement noise and gate remain fixed. Table~\ref{tab:tuning} reports representative configurations from the non-exhaustive parameter search.
+
+\begin{table}[h]
+\centering\small
+\caption{Covariance sensitivity at 30 FPS. RMSE values are in pixels; velocity and acceleration standard deviations are in px/s and px/s$^2$, respectively.}
+\label{tab:tuning}
+\begin{tabular}{lrrrrr}
+\toprule
+Configuration & $\sigma_{v0}$ & $\sigma_a$ & ID 1 & ID 12 & Mean\\
+\midrule
+Baseline &100&100&443.14&462.54&452.84\\
+A: velocity only &600&100&443.14&469.08&456.11\\
+B: process only &100&300&140.27&143.89&142.08\\
+B: process only &100&1000&247.63&48.51&148.07\\
+\textbf{C: selected} &\textbf{600}&\textbf{300}&\textbf{140.27}&\textbf{20.74}&\textbf{80.51}\\
+C: combined &600&1000&247.63&48.40&148.02\\
+C: combined &600&3000&215.36&48.54&131.95\\
+\bottomrule
+\end{tabular}
+\end{table}
+Increasing $\sigma_{v0}$ alone allows faster initial velocity adaptation but does not reduce overall RMSE here. Raising $\sigma_a$ allows the filter to better accommodate deviations from constant velocity, but excessive uncertainty can also admit incorrect detections. The selected shared configuration ($\sigma_{v0}=600$, $\sigma_a=300$) minimizes the average of the two target RMSE values among the tested pairs. Mean RMSE improves by 82.22\% at 30 FPS. This is an in-sequence parameter selection, not an independent validation.
+
+\subsection{Effect of frame skipping}
+\begin{table}[h]
+\centering\small
+\caption{Single-object centre RMSE (px) over all tracked frames. Lower is better.}
+\begin{tabular}{rr|rr|rr}
+\toprule
+ & &\multicolumn{2}{c|}{ID 1}&\multicolumn{2}{c}{ID 12}\\
+Skip & FPS & Baseline & Improved & Baseline & Improved\\
+\midrule
+1&30&443.14&140.27&462.54&20.74\\
+2&15&867.50&156.26&482.71&9.21\\
+3&10&983.74&198.85&682.65&11.19\\
+5&6&1102.78&1116.53&437.02&19.23\\
+10&3&827.01&1054.48&436.74&739.02\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{figure}[h]
+\centering\fig{figures/sot_rmse.pdf}{0.99\linewidth}
+\caption{Sensitivity to observation frequency for both targets. Prediction and evaluation remain at 30 Hz.}
+\end{figure}
+ID 12 remains accurate down to 6 FPS with the selected configuration; at 15 FPS its RMSE is 9.21 px and all evaluated positions are within 30 px. ID 1 is less robust: its error increases sharply at 6 FPS, and both targets fail at 3 FPS. The non-monotonic errors suggest that individual sampled detections and associations influence outcomes, not simply the number of skipped frames.
+\clearpage
+
+\section{Multi-object tracking experiments}
+\subsection{Quantitative evaluation}
+The two covariance configurations are transferred unchanged to the multi-object tracker. In addition to localisation, it is important to evaluate whether trajectories preserve identities. MOTA penalises false positives (FP), false negatives (FN) and identity switches (IDSW) \cite{clear}; IDF1 assesses the consistency of identity assignments over time \cite{ristani}:
+\[
+\mathrm{MOTA}=1-\frac{\mathrm{FP}+\mathrm{FN}+\mathrm{IDSW}}{\mathrm{GT}},\qquad
+\mathrm{IDF1}=\frac{2\mathrm{IDTP}}{2\mathrm{IDTP}+\mathrm{IDFP}+\mathrm{IDFN}}.
+\]
+Here GT denotes all 5,325 annotated pedestrian observations, not the number of unique people. IDTP, IDFP and IDFN are identity-level true positives, false positives and false negatives. The experiment evaluates every original frame.
+
+\begin{table}[h]
+\centering\small
+\caption{Multi-object tracking performance across observation rates (\%). Higher is better for all displayed metrics.}
+\begin{tabular}{r|rr|rr|rr}
+\toprule
+&\multicolumn{2}{c|}{MOTA}&\multicolumn{2}{c|}{IDF1}&\multicolumn{2}{c}{Recall}\\
+FPS & Base & Improved & Base & Improved & Base & Improved\\
+\midrule
+30 &8.51&39.12&37.62&51.41&71.46&69.60\\
+15 &9.88&40.43&36.04&\textbf{52.38}&69.01&68.47\\
+10 &$-1.16$&\textbf{45.99}&32.09&52.00&67.40&68.47\\
+6 &13.80&43.44&36.42&45.47&66.29&68.08\\
+3 &21.03&32.64&32.72&42.27&58.18&58.40\\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{figure}[h]
+\centering\fig{figures/mot_scores.pdf}{0.99\linewidth}
+\caption{The selected configuration improves both MOTA and IDF1 at each tested observation rate.}
+\end{figure}
+
+At 30 FPS, the improved tracker obtains MOTA 39.12\%, IDF1 51.41\%, precision 70.28\%, recall 69.60\% and mean matched IoU 84.99\%. At 10 FPS, it achieves its highest observed MOTA (45.99\%), 6.87 percentage points above its 30 FPS result, while IDF1 remains near the maximum. Relative to the baseline at 10 FPS, false positives fall from 3,494 to 1,145, identity switches from 157 to 52, and false negatives from 1,736 to 1,679. These results are consistent with fewer incorrect or redundant tracks, although they do not prove which specific detections caused the improvement.
+
+At 3 FPS, the improved tracker still exceeds the baseline in MOTA and IDF1 but recall decreases to 58.40\%, and fragmentations rise to 97 from 41 at 10 FPS. Long intervals without corrections make it more difficult to follow changes in motion and maintain identities.
+\clearpage
+
+\subsection{Qualitative interpretation}
+\begin{figure}[h]
+\centering\fig{figures/assignment.png}{0.82\linewidth}
+\caption{Example of multi-object assignment and correction in frame 2, using the improved covariance configuration. Dashed boxes are detections and solid boxes are corrected tracks. Source: multi-object tracking notebook.}
+\end{figure}
+The frame-2 association is an illustrative case of the assignment step: four tracks and four detections are matched without conflict. For more difficult portions of the sequence, the videos show that crossing pedestrians, occlusions and changing bounding-box sizes can lead to incorrect associations, particularly when observations are sparse. Tracking multiple targets simultaneously resolves competition for measurements through the global assignment, but does not provide an appearance-based mechanism to recover an identity after prolonged occlusion.
+
+\section{Discussion and limitations}
+The controlled experiment isolates the filtering effect, whereas real detections expose errors in the motion model and association. Increasing initial velocity uncertainty and process noise changes both the Kalman gain and the validation gate. Appropriate uncertainty improves the chances of accepting legitimate measurements; excessive uncertainty can admit distractors. Consequently, a higher correction rate is not necessarily evidence of correct tracking.
+
+The improvement in multi-object MOTA at 10 FPS is an interesting result rather than proof that frame skipping generally improves tracking. The tracker creates a new identity for every unmatched detection and retains prediction-only tracks for up to one second; reducing observation frequency can change the number of such tracks and the balance of misses and false positives. At 10 FPS two-thirds of detector observation frames are omitted, but actual computational speed or energy savings were not measured.
+
+The study uses one training sequence, two selected individuals for tuning, a single sampling offset per skip factor and a fixed detector. Ground-truth-assisted single-target initialization is not a fully autonomous detection method. Motion is modelled in image coordinates, and perspective, accelerations and changes in box dimensions are not explicitly modelled. The results cannot be interpreted as official benchmark scores or evidence of generalisation to unseen sequences. Useful extensions include held-out sequences and multiple sampling offsets, track confirmation and deletion experiments, appearance-assisted association as in Deep SORT \cite{deepsort}, or an explicit bounding-box size model.
+\clearpage
+
+\subsection{Summary of Findings}
+
+Table~\ref{tab:research_findings} summarises the key 
+findings in relation to the six research questions 
+investigated in this project.
+
+\begin{table}[htbp]
+\centering
+\caption{Summary of findings for the research questions.}
+\label{tab:research_findings}
+\small
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{p{0.12\linewidth} p{0.80\linewidth}}
+\toprule
+\textbf{Question} & \textbf{Key Finding} \\
+\midrule
+
+\textbf{RQ1} & Kalman filtering reduced position RMSE 
+by 31.60\% in the controlled noise experiment. \\
+
+\textbf{RQ2} & Occlusion, incorrect associations and 
+inappropriate measurement gating contributed to 
+tracking failures. \\
+
+\textbf{RQ3} & Tracking performance under reduced 
+observation frequencies depended on target visibility, 
+motion characteristics and association reliability. \\
+
+\textbf{RQ4} & Covariance tuning reduced the mean 
+single-object tracking RMSE from 452.84 to 80.51 
+pixels at 30 FPS. \\
+
+\textbf{RQ5} & The improved covariance configuration 
+increased MOTA and IDF1 across all tested observation 
+frequencies, demonstrating successful transfer to 
+multi-object tracking on the selected sequence. \\
+
+\textbf{RQ6} & Moderate observation sparsity remained 
+viable, with the highest MOTA of 45.99\% achieved at 
+10 FPS. However, severe sparsity at 3 FPS introduced 
+significant tracking challenges. \\
+
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\section{Conclusion}
+This project applied linear Kalman filtering, innovation covariance, Mahalanobis gating and global data association to a visual pedestrian tracking problem. The controlled experiment verified that the filter reduces positional noise, while real-detection experiments showed why correct uncertainty modelling is necessary for reliable association. A shared covariance configuration selected from two single-object tracks improved both MOTA and IDF1 at every tested multi-object observation frequency. Moderate observation sparsity remained viable on the chosen sequence, but severe sparsity and occlusion caused substantial degradation.
+
+The main finding is that the reliability of a tracker depends not only on how frequently observations are available, but also on how the estimation model represents uncertainty and how measurements are assigned to existing tracks. The experiments link the course concepts of recursive estimation and assignment to a practical computer vision task.
+
+\subsection*{Reproducibility}
+The implementation is divided into two Google Colab notebooks: \texttt{01\_Single\_Object\_Tracking.ipynb} and\newline \texttt{02\_Multi\_Object\_Tracking.ipynb}. The first contains the controlled experiment, real-detection tracking, covariance tuning and sparse-observation study. The second extends the same estimator to multiple objects and reports tracking metrics and qualitative videos. Both notebooks use the MOT17-09-FRCNN training sequence, including \texttt{det.txt}, \texttt{gt.txt}, \texttt{seqinfo.ini}, and the original images for visualisations. \ifx\RepositoryURL\empty
+A repository with the notebooks, instructions and selected outputs will accompany the report.
+\else
+The notebooks, instructions and selected outputs are available at the following GitHub repository: \expandafter\url\expandafter{\RepositoryURL}.
+\fi
+
+\clearpage
+
+\begin{thebibliography}{9}
+\bibitem{kalman} R. E. Kalman. A new approach to linear filtering and prediction problems. \emph{Journal of Basic Engineering}, 82(1):35--45, 1960. \href{https://doi.org/10.1115/1.3662552}{DOI: 10.1115/1.3662552}.
+\bibitem{sort} A. Bewley, Z. Ge, L. Ott, F. Ramos, and B. Upcroft. Simple online and realtime tracking. \emph{IEEE International Conference on Image Processing (ICIP)}, 2016. \href{https://arxiv.org/abs/1602.00763}{arXiv:1602.00763}.
+\bibitem{motchallenge} P. Dendorfer et al. MOTChallenge: A benchmark for single-camera multiple target tracking. \emph{International Journal of Computer Vision}, 129:845--881, 2021. \href{https://doi.org/10.1007/s11263-020-01393-0}{DOI: 10.1007/s11263-020-01393-0}.
+\bibitem{clear} K. Bernardin and R. Stiefelhagen. Evaluating multiple object tracking performance: The CLEAR MOT metrics. \emph{EURASIP Journal on Image and Video Processing}, 2008. \href{https://doi.org/10.1155/2008/246309}{DOI: 10.1155/2008/246309}.
+\bibitem{ristani} E. Ristani, F. Solera, R. S. Zou, R. Cucchiara, and C. Tomasi. Performance measures and a data set for multi-target, multi-camera tracking. \emph{ECCV Workshops}, 2016. \href{https://arxiv.org/abs/1609.01775}{arXiv:1609.01775}.
+\bibitem{deepsort} N. Wojke, A. Bewley, and D. Paulus. Simple online and realtime tracking with a deep association metric. \emph{IEEE International Conference on Image Processing (ICIP)}, 2017. \href{https://doi.org/10.1109/ICIP.2017.8296962}{DOI: 10.1109/ICIP.2017.8296962}.
+\end{thebibliography}
+\end{document}

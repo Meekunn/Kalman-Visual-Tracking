@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Dataset
+data/*
+!data/README.md
+
+# Generated videos
+results/**/*.mp4
+results/**/*.avi
+
+# Temporary files
+*.tmp
+.DS_Store
+
+build

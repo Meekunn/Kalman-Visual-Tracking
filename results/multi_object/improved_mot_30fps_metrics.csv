@@ -1,0 +1,2 @@
+,num_frames,num_objects,num_detections,num_false_positives,num_misses,num_switches,num_fragmentations,mota,motp,idf1,precision,recall,mean_matched_iou
+MOT,525,5325,3706,1567,1619,56,45,0.39117370892018777,0.1500718906828177,0.5140592564634837,0.702825715911246,0.695962441314554,0.8499281093171823

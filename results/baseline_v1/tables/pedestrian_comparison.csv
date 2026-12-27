@@ -1,0 +1,11 @@
+Pedestrian ID,Condition,Frames,RMSE (px)
+1,All frames,490,443.139503762958
+1,Corrected frames,218,299.05464044015366
+1,Prediction-only frames,271,532.0920246563749
+1,Visible frames,207,198.3749974976499
+1,Invisible frames,283,557.8751563667714
+12,All frames,250,462.5353801676011
+12,Corrected frames,64,156.17912422743308
+12,Prediction-only frames,185,529.7812728963088
+12,Visible frames,236,427.59971888327624
+12,Invisible frames,14,859.1584692376687

@@ -1,0 +1,7 @@
+{
+    "initial_velocity_std": 600.0,
+    "acceleration_std": 300.0,
+    "measurement_std": 10,
+    "fps": 30,
+    "selection_metric": "Mean pedestrian RMSE"
+}

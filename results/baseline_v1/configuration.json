@@ -1,0 +1,52 @@
+{
+    "dataset": "MOT17-09-FRCNN",
+    "tracker": "Baseline constant velocity Kalman filter",
+    "state": [
+        "x",
+        "y",
+        "vx",
+        "vy"
+    ],
+    "fps": 30,
+    "sigma_z": 10,
+    "sigma_a": 100,
+    "initial_velocity": [
+        0,
+        0
+    ],
+    "initial_covariance_diagonal": [
+        100,
+        100,
+        10000,
+        10000
+    ],
+    "gating_threshold": 5.991,
+    "gate_confidence": 0.95,
+    "initialization_centers": {
+        "id1": [
+            310.1,
+            581.2
+        ],
+        "id12": [
+            327.45,
+            646.45
+        ]
+    },
+    "frame_skipping_factors": [
+        1,
+        2,
+        3,
+        5,
+        10
+    ],
+    "tracking_intervals": {
+        "id1": [
+            1,
+            490
+        ],
+        "id12": [
+            220,
+            469
+        ]
+    }
+}
